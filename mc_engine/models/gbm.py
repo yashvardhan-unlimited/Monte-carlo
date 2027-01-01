@@ -33,6 +33,9 @@ class GBM:
     sigma: float
 
     def __post_init__(self) -> None:
+        # NaN needs its own check: every comparison with NaN is False, so "S0 <= 0" misses it.
+        if not np.isfinite([self.S0, self.r, self.sigma]).all():
+            raise ValueError("S0, r and sigma must be finite numbers (not NaN or inf)")
         if self.S0 <= 0 or self.sigma < 0:
             raise ValueError("need S0 > 0 and sigma >= 0")
 
@@ -48,10 +51,15 @@ class GBM:
             rng: NumPy random generator; pass a seeded one for reproducible results.
 
         Returns:
-            Array of shape (n_paths, n_steps + 1).
+            Array of shape (n_paths, n_steps + 1). For example, 2 paths of 3 steps
+            (r = 5%, sigma = 20%, T = 1, seed 0):
+
+                 t=0     t=1/3   t=2/3   t=1
+                [100.00  102.48  101.95  110.87]   <- path 0
+                [100.00  102.24   97.07  102.23]   <- path 1
         """
-        if n_steps < 1 or T <= 0:
-            raise ValueError("need n_steps >= 1 and T > 0")
+        if n_steps < 1 or T <= 0 or not np.isfinite(T):
+            raise ValueError("need n_steps >= 1 and a finite T > 0")
         dt = T / n_steps
         Z = rng.standard_normal((n_paths, n_steps))
         # Work with log-prices: the log-increments are i.i.d. normal, so a cumulative sum

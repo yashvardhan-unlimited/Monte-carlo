@@ -9,10 +9,10 @@ The methods differ only in HOW they pick points:
   2. averaging    - repeat method 1 many times         (same as more darts)
   3. conditional  - pick only x, use the circle height (less noise)
   4. stratified   - one point in each of N slices      (error ~ 1/N^1.5)
-  5. sobol        - evenly spread "smart" points       (error ~ 1/N)
+  5. sobol        - evenly spread "smart" points       (error ~ 1/N^0.75)
 
-Run:  python pi_methods.py
-Needs: numpy and scipy only for method 5  (pip install scipy)
+Run:  python calc_pi2.py
+Needs: scipy, but only for method 5  (pip install scipy)
 """
 import math
 import random
@@ -102,6 +102,10 @@ def pi_stratified(n):
 #
 # We use the plain hit-counting test from method 1 -- only the points change.
 # Tip: use a power of two for n (1024, 16384, 131072, ...).
+#
+# Why 1/N^0.75 and not the famous 1/N: Sobol gets close to 1/N when the function is
+# smooth. Hit-counting jumps from 1 to 0 at the circle's edge, and points near that
+# edge are still a bit random, which slows it down. It still beats 1/sqrt(N).
 #
 # Why useful: unlike stratifying by hand, this works in many dimensions,
 # which is why it's used in finance, graphics and physics.

@@ -23,6 +23,8 @@ class European:
     def __post_init__(self) -> None:
         if self.kind not in ("call", "put"):
             raise ValueError(f"kind must be 'call' or 'put', got {self.kind!r}")
+        if not self.K >= 0:  # written this way round so that NaN is rejected too
+            raise ValueError(f"strike K must be >= 0, got {self.K}")
 
     def __call__(self, paths: NDArray[np.float64]) -> NDArray[np.float64]:
         ST = paths[:, -1]  # last column = price at maturity on every path (not paths[-1]!)

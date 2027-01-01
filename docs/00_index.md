@@ -3,6 +3,10 @@
 Each chapter explains a concept, derives the math, walks through the code, shows
 results, and ends with interview questions and exercises.
 
+**New to the code?** Run `python walkthrough.py` from the repo root first. It prices one option with
+5 paths and prints every array on the way. The [README](../README.md) has a reading order and a
+table matching math symbols to variable names.
+
 | #  | Chapter | What you learn | Code | Status |
 |----|---------|----------------|------|--------|
 | 00 | [Architecture](00_architecture.md) | How the engine is organised: models × payoffs × engine | `mc_engine/engine.py` | Done |

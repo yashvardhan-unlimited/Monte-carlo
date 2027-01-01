@@ -59,7 +59,15 @@ def test_increments_are_uncorrelated(paths):
     assert abs(corr) < 3 / np.sqrt(N_PATHS)
 
 
-@pytest.mark.parametrize("bad", [dict(S0=0), dict(sigma=-0.1)])
+@pytest.mark.parametrize("bad", [
+    dict(S0=0), dict(sigma=-0.1), dict(S0=np.nan), dict(r=np.nan), dict(sigma=np.nan), dict(sigma=np.inf),
+])
 def test_rejects_bad_parameters(bad):
     with pytest.raises(ValueError):
         GBM(**(dict(S0=100, r=0.05, sigma=0.2) | bad))
+
+
+@pytest.mark.parametrize("bad_T", [0, -1, np.nan, np.inf])
+def test_simulate_rejects_bad_maturity(bad_T):
+    with pytest.raises(ValueError):
+        MODEL.simulate(10, 1, bad_T, np.random.default_rng(0))

@@ -32,7 +32,8 @@ class PricingResult:
         std_error: Standard error of that estimate, s / sqrt(n).
         ci_95: 95% confidence interval (low, high) = price -/+ 1.96 * std_error.
         n_paths: Number of simulated paths (samples) used.
-        runtime_sec: Wall-clock time the pricer took, in seconds.
+        runtime_sec: Wall-clock seconds to simulate paths and evaluate payoffs (the final
+            averaging is not included).
     """
 
     price: float
@@ -56,12 +57,18 @@ class PricingResult:
             The filled-in PricingResult.
 
         Raises:
-            ValueError: If fewer than 2 samples are given (sample std is undefined).
+            ValueError: If samples is not 1-D, has fewer than 2 values (sample std is
+                undefined), or contains NaN/inf.
         """
-        x = np.asarray(samples, dtype=float).ravel()
+        x = np.asarray(samples, dtype=float)
+        # Don't flatten a 2-D array: n would be too large and the SE far too small.
+        if x.ndim != 1:
+            raise ValueError(f"samples must be 1-D (one value per path), got shape {x.shape}")
         n = x.size
         if n < 2:
             raise ValueError(f"need at least 2 samples to estimate a standard error, got {n}")
+        if not np.isfinite(x).all():
+            raise ValueError("samples contain NaN or inf; check the model and payoff inputs")
 
         price = float(x.mean())
         # ddof=1 gives the unbiased sample variance (divide by n-1, not n).
@@ -103,9 +110,31 @@ def price(
 
     Returns:
         PricingResult with price, standard error, 95% CI, n_paths and runtime.
+
+    Raises:
+        ValueError: If the payoff doesn't return exactly one cash flow per path.
+
+    Example:
+        >>> price(GBM(S0=100, r=0.05, sigma=0.2), European(K=100), T=1.0, n_paths=200_000).price
+        10.4634...    # Black-Scholes says 10.4506
     """
     start = time.perf_counter()
     rng = np.random.default_rng(seed)
-    paths = model.simulate(n_paths, n_steps, T, rng)
-    discounted = np.exp(-model.r * T) * payoff(paths)
-    return PricingResult.from_samples(discounted, runtime_sec=time.perf_counter() - start)
+
+    # 1. Simulate: one row per path, one column per date.
+    paths = model.simulate(n_paths, n_steps, T, rng)  # (n_paths, n_steps + 1)
+
+    # 2. Payoff: each row becomes one cash flow, paid at T.
+    cash_flows = payoff(paths)  # (n_paths,)
+    # Forgetting [:, -1], or writing paths[-1], gives a believable but wrong price, so check.
+    if np.shape(cash_flows) != (n_paths,):
+        raise ValueError(
+            f"payoff must return one value per path, shape ({n_paths},), got {np.shape(cash_flows)}"
+        )
+
+    # 3. Discount: bring each cash flow from T back to today.
+    discounted = np.exp(-model.r * T) * cash_flows
+    runtime_sec = time.perf_counter() - start
+
+    # 4. Average, and measure how uncertain that average is.
+    return PricingResult.from_samples(discounted, runtime_sec)

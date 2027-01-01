@@ -71,3 +71,21 @@ def test_confidence_interval_covers_about_95_percent():
         for r in (price(GBM_MODEL, European(100), 1.0, n_paths=10_000, seed=s) for s in range(200))
     ]
     assert 0.904 < np.mean(hits) < 0.996
+
+
+# ---- mistakes that used to give a believable wrong number must raise instead ----
+
+@pytest.mark.parametrize("bad_payoff", [
+    lambda paths: np.maximum(paths - 100, 0),         # forgot [:, -1]: pays at every date
+    lambda paths: np.maximum(paths[-1] - 100, 0),     # last path instead of last date
+    lambda paths: np.maximum(paths[:, -1:] - 100, 0),  # shape (n_paths, 1), not (n_paths,)
+])
+def test_price_rejects_payoff_with_wrong_shape(bad_payoff):
+    with pytest.raises(ValueError, match="payoff must return"):
+        price(GBM_MODEL, bad_payoff, 1.0, n_paths=1000, n_steps=12)
+
+
+@pytest.mark.parametrize("bad", [[1.0, np.nan, 2.0], [1.0, np.inf], [[1.0, 2.0], [3.0, 4.0]]])
+def test_from_samples_rejects_nan_inf_and_2d(bad):
+    with pytest.raises(ValueError):
+        PricingResult.from_samples(bad)

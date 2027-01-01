@@ -109,8 +109,11 @@ def test_monte_carlo_within_3_standard_errors(K, kind):
 
 # ---- input handling -------------------------------------------------------
 
-@pytest.mark.parametrize("bad", [dict(S=0), dict(K=-1), dict(T=0), dict(sigma=0)])
-def test_rejects_non_positive_inputs(bad):
+@pytest.mark.parametrize("bad", [
+    dict(S=0), dict(K=-1), dict(T=0), dict(sigma=0),
+    dict(S=np.nan), dict(sigma=np.nan), dict(r=np.nan), dict(K=[100, np.nan]),
+])
+def test_rejects_non_positive_or_nan_inputs(bad):
     args = dict(S=100, K=100, T=1, r=0.05, sigma=0.2) | bad
     with pytest.raises(ValueError):
         bs.price(**args)

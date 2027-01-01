@@ -38,13 +38,21 @@ def _phi(kind: Kind) -> int:
     raise ValueError(f"kind must be 'call' or 'put', got {kind!r}")
 
 
-def _prepare(S: ArrayLike, K: ArrayLike, T: ArrayLike, r: ArrayLike, sigma: ArrayLike):
+def _prepare(
+    S: ArrayLike, K: ArrayLike, T: ArrayLike, r: ArrayLike, sigma: ArrayLike
+) -> tuple[NDArray[np.float64], ...]:
     """Convert inputs to float arrays, validate them, and compute d1 and d2.
 
     The formula divides by sigma*sqrt(T) and takes log(S/K), so zero or negative
     values would silently produce inf/NaN. Fail loudly instead.
+
+    Returns:
+        (S, K, T, r, sigma, d1, d2), all as float arrays.
     """
     S, K, T, r, sigma = (np.asarray(x, dtype=float) for x in (S, K, T, r, sigma))
+    # NaN needs its own check: every comparison with NaN is False, so "S <= 0" misses it.
+    if not all(np.isfinite(x).all() for x in (S, K, T, r, sigma)):
+        raise ValueError("S, K, T, r and sigma must be finite numbers (not NaN or inf)")
     if np.any(S <= 0) or np.any(K <= 0) or np.any(T <= 0) or np.any(sigma <= 0):
         raise ValueError("S, K, T and sigma must all be strictly positive")
     vol_sqrt_t = sigma * np.sqrt(T)  # total volatility until maturity

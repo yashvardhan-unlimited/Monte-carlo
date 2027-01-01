@@ -498,8 +498,8 @@ Design points:
   $V = \phi\,[S\,N(\phi d_1) - Ke^{-rT}N(\phi d_2)]$. Put $\phi = -1$ in and you get the
   put formula of §3. Delta, theta and rho use the same trick. Writing each formula once
   means a fix can't reach one option type and miss the other.
-- **`_prepare`** converts every input to a NumPy float array, checks that $S, K, T,
-  \sigma > 0$, and computes $d_1, d_2$. A zero $T$ or $\sigma$ would otherwise divide by
+- **`_prepare`** converts every input to a NumPy float array, checks that they are all
+  finite and that $S, K, T, \sigma > 0$, and computes $d_1, d_2$. A zero $T$ or $\sigma$ would otherwise divide by
   zero and silently return `nan`/`inf`, which is worse than an error. ($r$ may be
   negative; some currencies have had negative rates.)
 - **Vectorised.** Because everything is NumPy arithmetic, you can pass arrays of any

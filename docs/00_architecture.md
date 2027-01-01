@@ -144,7 +144,7 @@ unchanged on Heston paths. (The exact function signatures get built in Chapter 0
 
 ```
 mc_engine/
-  engine.py            PricingResult + (later) the generic pricing loop
+  engine.py            PricingResult + price(), the generic Monte Carlo pricer
   models/              path generators: GBM, Heston, Merton, correlated assets
   payoffs/             path -> cash flow functions
   variance_reduction/  antithetic, control variates, importance sampling, QMC
@@ -173,15 +173,15 @@ makes bugs impossible to reproduce.
   a field after it's created.
 - `PricingResult.from_samples(samples, runtime_sec)` does the arithmetic of §2.2–2.3
   once, so no pricer re-implements (and possibly gets wrong) the standard error. It
-  uses `ddof=1` for the $n-1$ divisor and refuses fewer than 2 samples, where a
-  standard deviation is undefined.
+  uses `ddof=1` for the $n-1$ divisor. It refuses fewer than 2 samples (a standard
+  deviation is undefined), a 2-D array (it would miscount $n$), and NaN/inf.
 - `Z_95 = 1.959963984540054` is $\Phi^{-1}(0.975)$, the exact value behind "1.96".
 
 `tests/test_engine.py` checks the arithmetic on a hand-computable example
 (`[1,2,3,4,5]` → mean 3, SE $=\sqrt{0.5}$), applies the 3-SE rule to 100,000 normal
 samples with a known mean, and checks the error for a single sample.
 
-`.github/workflows/tests.yml` runs `pytest` on every push and pull request on GitHub.
+`.github/workflows/tests.yml` runs `ruff check` (style and unused code) and `pytest` on every push and pull request on GitHub.
 
 ## 5. Results
 
@@ -200,7 +200,8 @@ pytest -v
 3. **Payoffs that peek at model details** (e.g. assume volatility is constant). This
    breaks "any payoff works with any model".
 4. **Mixing up the axes**: paths are `(n_paths, n_steps+1)`. `paths[:, -1]` is the final
-   price on every path; `paths[-1]` is the *last path* — a silent bug.
+   price on every path; `paths[-1]` is the *last path*. `price()` checks the payoff's output
+   shape, so this mistake raises an error (see Chapter 03 §6.3).
 5. **Forgetting to discount.** You get $\mathbb{E}[g]$ instead of $e^{-rT}\mathbb{E}[g]$;
    tests against Black-Scholes will catch it.
 

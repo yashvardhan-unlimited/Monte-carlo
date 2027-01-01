@@ -18,3 +18,9 @@ def test_put_payoff():
 def test_rejects_unknown_kind():
     with pytest.raises(ValueError):
         European(K=100, kind="straddle")
+
+
+@pytest.mark.parametrize("bad_K", [-5, np.nan])
+def test_rejects_bad_strike(bad_K):
+    with pytest.raises(ValueError):
+        European(K=bad_K)

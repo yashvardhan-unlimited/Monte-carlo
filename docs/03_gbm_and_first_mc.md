@@ -206,8 +206,8 @@ It's only right in the limit $\Delta t \to 0$. With finite steps it has two prob
    very negative. With $\sigma = 80\%$ and one step of a year, that happens on 9.5% of
    paths.
 
-For GBM, the exact scheme costs the same as Euler (one `exp` per step), so there's no
-reason to use Euler. For models with no exact solution (Heston, Chapter 10), we'll
+For GBM, the exact scheme costs almost the same as Euler (just an extra `exp`), so there's
+no reason to use Euler. For models with no exact solution (Heston, Chapter 10), we'll
 need Euler-type schemes, and the bias they cause will matter.
 
 ---
@@ -237,7 +237,7 @@ paths.shape   # (50, 253): row = one path, column j = time j*T/252, column 0 = S
 ```
 
 - A **frozen dataclass**: it holds the three parameters and can't be modified after
-  creation. `__post_init__` rejects $S_0 \le 0$ and $\sigma < 0$.
+  creation. `__post_init__` rejects $S_0 \le 0$, $\sigma < 0$, and NaN or infinite inputs.
 - `simulate` is fully **vectorised**, with no Python loop over paths or steps:
   1. draw all $Z$ at once, shape `(n_paths, n_steps)`;
   2. compute every log-increment $(r - \frac12\sigma^2)\Delta t + \sigma\sqrt{\Delta t}Z$
@@ -264,7 +264,8 @@ European(K=100, kind="put")(paths)   # put payoffs
 A payoff is an object you **call** on a paths array (that's what `__call__` does). It
 reads only `paths[:, -1]`, the last column of every row, so it works with any model
 and any number of steps. `K` and `kind` are stored in the dataclass, so the same
-payoff object can be reused and printed (`European(K=100, kind='call')`).
+payoff object can be reused and printed (`European(K=100, kind='call')`). A negative or
+NaN strike is rejected.
 
 ### 6.3 `mc_engine/engine.py`: `price`
 
@@ -274,9 +275,10 @@ res = price(GBM(100, 0.05, 0.2), European(100), T=1.0, n_paths=1_000_000)
 res.price, res.std_error, res.ci_95, res.runtime_sec
 ```
 
-`price` does steps 1–4 of §5 in four lines: seed a generator, call
+`price` does steps 1–4 of §5, numbered the same way in the code comments: call
 `model.simulate`, apply `payoff`, discount with `model.r`, and hand the samples to
-`PricingResult.from_samples` (Chapter 00), timing the whole thing.
+`PricingResult.from_samples` (Chapter 00). `runtime_sec` covers steps 1–3, not the final
+averaging. To see every intermediate array, run `python walkthrough.py`.
 
 It knows nothing about GBM or calls. Its type hints spell out the only things it
 relies on:
@@ -293,6 +295,13 @@ results are reproducible unless you choose otherwise.
 pricer, `Model`, `Payoff` and `price` were added, and the imports grew to match.
 `PricingResult` is unchanged.
 
+**What changed later, and why:** `price` now checks that the payoff returned exactly one
+cash flow per path. Before, `from_samples` flattened whatever it was given, so a payoff that
+forgot `[:, -1]` was averaged over every *date* as well as every path. With 10,000 paths and 12
+steps, the at-the-money call came out as **6.37 ± 0.03** instead of 10.45: wrong by 40%, with a
+tiny error bar and no warning. NaN is now rejected too. It used to slip through checks like
+`sigma < 0`, because every comparison with NaN is `False`.
+
 ### 6.4 Tests
 
 | File | Test | What it proves |
@@ -307,6 +316,8 @@ pricer, `Model`, `Payoff` and `price` were added, and the imports grew to match.
 | `test_engine.py` | `test_price_matches_black_scholes_within_3_se` | **60 cases**: 5 strikes × 3 maturities × call/put × {1, 12} steps, 200,000 paths each |
 | | `test_price_result_fields_and_reproducibility` | same seed gives same price; fields filled; CI contains the estimate |
 | | `test_standard_error_shrinks_like_one_over_sqrt_n` | 100× the paths gives 1/10 the SE |
+| | `test_price_rejects_payoff_with_wrong_shape` | the three common indexing mistakes raise an error instead of giving a wrong price |
+| | `test_from_samples_rejects_nan_inf_and_2d` | bad samples can't turn into a result |
 
 The variance test has a tolerance worth understanding. For normal data, the sample
 variance $s^2$ has relative standard error $\sqrt{2/(n-1)}$, about 0.3% at $n = 200{,}000$.
@@ -428,8 +439,8 @@ Chapter 13 makes this faster.)
 2. **Using the real-world drift $\mu$ instead of $r$.** That gives a "price" that depends
    on the trader's forecast, which isn't a price at all.
 3. **`paths[-1]` instead of `paths[:, -1]`.** The first is the last *path* (a row);
-   the second is the last *time* on every path (a column). The shapes even look
-   plausible.
+   the second is the last *time* on every path (a column). `price()`
+   catches this by checking the output shape, but your own scripts won't.
 4. **Off-by-one on the grid.** `n_steps` steps means `n_steps + 1` time points, and
    $\Delta t = T/\text{n\_steps}$, not $T/(\text{n\_steps} + 1)$.
 5. **Using many steps for a European option.** It's wasted work (and memory) with the
